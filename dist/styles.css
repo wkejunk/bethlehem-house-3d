@@ -608,3 +608,52 @@ body.mode-walk #viewport {
     overflow-y: auto;
   }
 }
+
+/* Interactive 3D Objects Hover Tooltip & Action Toast (zero backdrop-filter blur) */
+body.hover-interactive #viewport {
+  cursor: pointer;
+}
+
+.interact-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(21, 17, 13, 0.94);
+  border: 1px solid rgba(240, 194, 118, 0.65);
+  color: #f8e5bf;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  will-change: transform;
+}
+
+.interact-tip.hidden {
+  display: none;
+}
+
+.interact-toast {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(21, 17, 13, 0.95);
+  border: 1px solid rgba(217, 155, 67, 0.7);
+  color: #fbe9c4;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transition: opacity 0.2s ease;
+}
+
+.interact-toast.hidden {
+  display: none;
+}

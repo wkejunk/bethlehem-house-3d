@@ -141,7 +141,7 @@ const mats = createMaterialLibrary();
 const { root: houseRoot, groups } = buildPillaredHouse(mats);
 scene.add(houseRoot);
 
-const { lamps } = populateFurnishings(groups, mats);
+const { lamps, interactiveCovers } = populateFurnishings(groups, mats);
 const { animals } = populateAnimals(groups, mats);
 const { people } = populatePeople(groups, mats);
 
@@ -169,6 +169,21 @@ const state = {
   activeStopId: 'exterior',
   cisternClosed: true,
   cisternOpenBlend: 0, // 0 = seated closed, 1 = slid open beside collar
+  interact: {
+    penGateOpen: false,
+    penGateBlend: 0,
+    frontDoorOpen: true,
+    frontDoorBlend: 1,
+    roofHatchOpen: true,
+    roofHatchBlend: 1,
+    cookPotOpen: false,
+    cookPotBlend: 0,
+    tabunOpen: false,
+    tabunBlend: 0,
+    diningCoverOpen: false,
+    diningCoverBlend: 0,
+    lampPulse: 0,
+  },
 };
 
 // Smooth camera transition tween for Orbit mode
@@ -658,11 +673,29 @@ document.getElementById('chk-people-shepherds').addEventListener('change', (e) =
   setPeopleVisibility({ shepherds: e.target.checked });
 });
 
+// =========================================================================
+// UNIFIED INTERACTIVE 3D OBJECTS (Lamps, Cistern, Pen Gate, Doors & Covers)
+// =========================================================================
+const interactTip = document.getElementById('interact-tip');
+const interactToast = document.getElementById('interact-toast');
+let toastTimer = null;
+
+function showInteractToast(text) {
+  if (!interactToast) return;
+  interactToast.textContent = text;
+  interactToast.classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    interactToast.classList.add('hidden');
+  }, 1900);
+}
+
 // Cistern cover toggle (both via drawer checkbox and direct 3D click on the cistern)
 function toggleCisternCover(forceClosed) {
   state.cisternClosed = typeof forceClosed === 'boolean' ? forceClosed : !state.cisternClosed;
   const chk = document.getElementById('chk-cistern-cover');
   if (chk) chk.checked = state.cisternClosed;
+  showInteractToast(state.cisternClosed ? 'Cistern cover closed' : 'Cistern cover slid open');
   wakeRender(1600);
 }
 
@@ -671,24 +704,197 @@ if (chkCistern) {
   chkCistern.addEventListener('change', (e) => toggleCisternCover(e.target.checked));
 }
 
-const cisternRaycaster = new THREE.Raycaster();
-const cisternPointer = new THREE.Vector2();
+function isObjectTreeVisible(obj) {
+  let cur = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+const interactables = [];
+const registerInteractable = (entry) => {
+  if (entry.object) interactables.push(entry);
+};
+
+// 1. All 5 Herodian Clay Oil Lamps — click to transition Day <-> Night!
+lamps.forEach((lamp, idx) => {
+  registerInteractable({
+    id: `lamp-${idx}`,
+    object: lamp.group,
+    getLabel: () =>
+      `${lamp.label || 'Oil Lamp'} · ${state.isNight ? 'Switch to Daylight' : 'Switch to Night'}`,
+    onClick: () => {
+      toggleDayNight();
+      state.interact.lampPulse = 1.0;
+      showInteractToast(
+        state.isNight ? 'Oil lamps lit · Bethlehem Night' : 'Daylight restored',
+      );
+      wakeRender(2200);
+    },
+  });
+});
+
+// 2. Covered Chore-Room Household Water Cistern
+registerInteractable({
+  id: 'cistern',
+  object: groups.cisternGroup,
+  getLabel: () => (state.cisternClosed ? 'Water Cistern · Slide Cover Open' : 'Water Cistern · Close Cover'),
+  onClick: () => toggleCisternCover(),
+});
+
+// 3. Hinged Slatted Wooden Animal Pen Gate
+registerInteractable({
+  id: 'pen-gate',
+  object: groups.penGatePivot,
+  getLabel: () => (state.interact.penGateOpen ? 'Animal Pen Gate · Close' : 'Animal Pen Gate · Swing Open'),
+  onClick: () => {
+    state.interact.penGateOpen = !state.interact.penGateOpen;
+    showInteractToast(state.interact.penGateOpen ? 'Animal pen gate opened' : 'Animal pen gate closed');
+    wakeRender(1600);
+  },
+});
+
+// 4. Front Planked Cedar House Door
+registerInteractable({
+  id: 'front-door',
+  object: groups.frontDoorPivot,
+  getLabel: () => (state.interact.frontDoorOpen ? 'Cedar Front Door · Close' : 'Cedar Front Door · Open'),
+  onClick: () => {
+    state.interact.frontDoorOpen = !state.interact.frontDoorOpen;
+    showInteractToast(state.interact.frontDoorOpen ? 'Front cedar door opened' : 'Front cedar door closed');
+    wakeRender(1600);
+  },
+});
+
+// 5. Middle-Room Hearth Cooking Pot Lid
+registerInteractable({
+  id: 'cook-pot-lid',
+  object: interactiveCovers.cookPotLid,
+  getLabel: () => (state.interact.cookPotOpen ? 'Cooking Pot Lid · Cover Pot' : 'Cooking Pot Lid · Lift to Peek'),
+  onClick: () => {
+    state.interact.cookPotOpen = !state.interact.cookPotOpen;
+    showInteractToast(state.interact.cookPotOpen ? 'Cooking pot uncovered (lentil stew)' : 'Cooking pot covered');
+    wakeRender(1600);
+  },
+});
+
+// 6. Left Chore-Room Domed Clay Tabun Bread Oven Cover
+registerInteractable({
+  id: 'tabun-cover',
+  object: interactiveCovers.tabunCover,
+  getLabel: () => (state.interact.tabunOpen ? 'Bread Oven Cover · Replace' : 'Bread Oven Cover · Lift'),
+  onClick: () => {
+    state.interact.tabunOpen = !state.interact.tabunOpen;
+    showInteractToast(state.interact.tabunOpen ? 'Tabun bread oven uncovered' : 'Tabun bread oven covered');
+    wakeRender(1600);
+  },
+});
+
+// 7. Upper Kataluma Woven Dining Food Cover (Tabaq)
+registerInteractable({
+  id: 'dining-cover',
+  object: interactiveCovers.diningFoodCover,
+  getLabel: () => (state.interact.diningCoverOpen ? 'Woven Food Cover · Cover Meal' : 'Woven Food Cover · Uncover Meal'),
+  onClick: () => {
+    state.interact.diningCoverOpen = !state.interact.diningCoverOpen;
+    showInteractToast(state.interact.diningCoverOpen ? 'Evening meal uncovered' : 'Evening meal covered');
+    wakeRender(1600);
+  },
+});
+
+// 8. Flat Roof Hinged Wooden Hatch Cover
+registerInteractable({
+  id: 'roof-hatch',
+  object: groups.roofHatchPivot,
+  getLabel: () => (state.interact.roofHatchOpen ? 'Roof Hatch Cover · Close' : 'Roof Hatch Cover · Prop Open'),
+  onClick: () => {
+    state.interact.roofHatchOpen = !state.interact.roofHatchOpen;
+    showInteractToast(state.interact.roofHatchOpen ? 'Roof hatch propped open' : 'Roof hatch closed');
+    wakeRender(1600);
+  },
+});
+
+function toggleInteractable(id) {
+  const entry = interactables.find((item) => item.id === id);
+  if (entry) entry.onClick();
+}
+
+const interactRaycaster = new THREE.Raycaster();
+const interactPointer = new THREE.Vector2();
+
+function pickInteractable(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  interactPointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  interactPointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  interactRaycaster.setFromCamera(interactPointer, camera);
+
+  const visibleEntries = interactables.filter((e) => isObjectTreeVisible(e.object));
+  const roots = visibleEntries.map((e) => e.object);
+  const hits = interactRaycaster.intersectObjects(roots, true);
+  if (hits.length === 0) return null;
+
+  const hitObj = hits[0].object;
+  for (const entry of visibleEntries) {
+    let cur = hitObj;
+    while (cur) {
+      if (cur === entry.object) return entry;
+      cur = cur.parent;
+    }
+  }
+  return null;
+}
+
 let downPos = null;
+let lastHoverCheck = 0;
+
+function hideInteractTip() {
+  document.body.classList.remove('hover-interactive');
+  if (interactTip) interactTip.classList.add('hidden');
+}
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
   downPos = { x: e.clientX, y: e.clientY };
 });
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.buttons || walk.isDragging) {
+    hideInteractTip();
+    return;
+  }
+  const now = performance.now();
+  if (now - lastHoverCheck < 75) return;
+  lastHoverCheck = now;
+
+  const entry = pickInteractable(e.clientX, e.clientY);
+  if (entry) {
+    document.body.classList.add('hover-interactive');
+    if (interactTip) {
+      interactTip.textContent = `Click · ${entry.getLabel()}`;
+      interactTip.classList.remove('hidden');
+      const tx = Math.min(window.innerWidth - 260, e.clientX + 14);
+      const ty = Math.max(14, e.clientY - 34);
+      interactTip.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px)`;
+    }
+  } else {
+    hideInteractTip();
+  }
+});
+
+renderer.domElement.addEventListener('pointerleave', hideInteractTip);
+
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!downPos || !groups.cisternGroup) return;
+  if (!downPos) return;
   const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
   downPos = null;
   if (dist > 6) return; // ignore orbit/look drags
-  const rect = renderer.domElement.getBoundingClientRect();
-  cisternPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  cisternPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  cisternRaycaster.setFromCamera(cisternPointer, camera);
-  const hits = cisternRaycaster.intersectObject(groups.cisternGroup, true);
-  if (hits.length > 0) {
-    toggleCisternCover();
+  const entry = pickInteractable(e.clientX, e.clientY);
+  if (entry) {
+    entry.onClick();
+    if (interactTip && !interactTip.classList.contains('hidden')) {
+      interactTip.textContent = `Click · ${entry.getLabel()}`;
+    }
   }
 });
 
@@ -768,6 +974,17 @@ window.addEventListener('click', () => wakeRender(1200), { passive: true });
 function scheduleNextFrame(immediate = false) {
   if (rafId !== null || loopTimer !== null) return;
   const now = performance.now();
+  const ia = state.interact;
+  const interactMoving =
+    Math.abs((state.cisternClosed ? 0 : 1) - state.cisternOpenBlend) > 0.005 ||
+    Math.abs((ia.penGateOpen ? 1 : 0) - ia.penGateBlend) > 0.005 ||
+    Math.abs((ia.frontDoorOpen ? 1 : 0) - ia.frontDoorBlend) > 0.005 ||
+    Math.abs((ia.roofHatchOpen ? 1 : 0) - ia.roofHatchBlend) > 0.005 ||
+    Math.abs((ia.cookPotOpen ? 1 : 0) - ia.cookPotBlend) > 0.005 ||
+    Math.abs((ia.tabunOpen ? 1 : 0) - ia.tabunBlend) > 0.005 ||
+    Math.abs((ia.diningCoverOpen ? 1 : 0) - ia.diningCoverBlend) > 0.005 ||
+    ia.lampPulse > 0.01;
+
   const isActive =
     immediate ||
     now < activeUntil ||
@@ -777,7 +994,7 @@ function scheduleNextFrame(immediate = false) {
     walk.padDir.forward !== 0 ||
     walk.padDir.right !== 0 ||
     Math.abs((state.isNight ? 1 : 0) - state.nightBlend) > 0.01 ||
-    Math.abs((state.cisternClosed ? 0 : 1) - state.cisternOpenBlend) > 0.005;
+    interactMoving;
 
   const isConstrained = isSoftwareRenderer || avgRenderMs > 22;
 
@@ -791,6 +1008,17 @@ function scheduleNextFrame(immediate = false) {
       rafId = requestAnimationFrame(tick);
     }, gapMs);
   }
+}
+
+function stepBlend(current, target, speed, dt) {
+  if (Math.abs(target - current) <= 0.001) return { value: current, changed: false, settled: false };
+  let next = current + (target - current) * Math.min(1, dt * speed);
+  let settled = false;
+  if (Math.abs(target - next) < 0.002) {
+    next = target;
+    settled = true;
+  }
+  return { value: next, changed: true, settled };
 }
 
 function tick() {
@@ -822,17 +1050,21 @@ function tick() {
   starfield.mat.opacity = Math.max(0, (nb - 0.25) / 0.75) * 0.92;
   starfield.brightStar.material.opacity = Math.max(0, (nb - 0.35) / 0.65);
 
-  // 2. Flickering Herodian Oil Lamps
-  const lampBoost = 0.38 + nb * 1.18;
+  // 2. Flickering Herodian Oil Lamps (with gentle flare pulse when clicked)
+  if (state.interact.lampPulse > 0.001) {
+    state.interact.lampPulse = Math.max(0, state.interact.lampPulse - dt * 2.4);
+  }
+  const pulse = state.interact.lampPulse;
+  const lampBoost = 0.38 + nb * 1.18 + pulse * 0.55;
   for (const lamp of lamps) {
     const flicker =
       Math.sin(elapsed * 7.2 + lamp.phase) * 0.07 +
       Math.sin(elapsed * 13.8 + lamp.phase * 1.9) * 0.04;
     lamp.light.intensity = lamp.baseIntensity * lampBoost * (1 + flicker);
     lamp.flame.scale.set(
-      1 + flicker * 0.5,
-      1 + flicker * 1.2,
-      1 + flicker * 0.5,
+      1 + flicker * 0.5 + pulse * 0.35,
+      1 + flicker * 1.2 + pulse * 0.55,
+      1 + flicker * 0.5 + pulse * 0.35,
     );
   }
 
@@ -854,26 +1086,107 @@ function tick() {
     }
   }
 
-  // 3c. Smooth Cistern Cover Slide-Open / Close Animation
+  // 3c. Smooth Interactive Object Transitions (Cistern, Pen Gate, Front Door, Roof Hatch & Food Covers)
+  let shadowRefreshNeeded = false;
+  const ia = state.interact;
+
+  // Cistern Cover
   if (groups.cisternCover) {
-    const targetOpen = state.cisternClosed ? 0 : 1;
-    const prevBlend = state.cisternOpenBlend;
-    if (Math.abs(targetOpen - prevBlend) > 0.001) {
-      state.cisternOpenBlend += (targetOpen - prevBlend) * Math.min(1, dt * 6.5);
-      if (Math.abs(targetOpen - state.cisternOpenBlend) < 0.002) {
-        state.cisternOpenBlend = targetOpen;
-        renderer.shadowMap.needsUpdate = true;
-      }
-      const b = state.cisternOpenBlend;
+    const step = stepBlend(state.cisternOpenBlend, state.cisternClosed ? 0 : 1, 6.5, dt);
+    if (step.changed) {
+      state.cisternOpenBlend = step.value;
+      const b = step.value;
       const lift = Math.sin(b * Math.PI) * 0.14;
-      groups.cisternCover.position.set(
-        -0.42 * b,
-        0.222 * (1 - b) + 0.01 * b + lift,
-        0.76 * b,
-      );
+      groups.cisternCover.position.set(-0.42 * b, 0.222 * (1 - b) + 0.01 * b + lift, 0.76 * b);
       groups.cisternCover.rotation.y = 0.15 + 0.52 * b;
       groups.cisternCover.rotation.z = Math.sin(b * Math.PI) * 0.14;
+      if (step.settled) shadowRefreshNeeded = true;
     }
+  }
+
+  // Hinged Animal Pen Gate (swings cleanly outward ~76 deg)
+  if (groups.penGatePivot) {
+    const step = stepBlend(ia.penGateBlend, ia.penGateOpen ? 1 : 0, 6.0, dt);
+    if (step.changed) {
+      ia.penGateBlend = step.value;
+      groups.penGatePivot.rotation.y = 1.32 * step.value;
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  // Front Cedar House Door
+  if (groups.frontDoorPivot) {
+    const step = stepBlend(ia.frontDoorBlend, ia.frontDoorOpen ? 1 : 0, 5.5, dt);
+    if (step.changed) {
+      ia.frontDoorBlend = step.value;
+      groups.frontDoorPivot.rotation.y = 1.18 * step.value;
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  // Rooftop Wooden Hatch Cover
+  if (groups.roofHatchPivot) {
+    const step = stepBlend(ia.roofHatchBlend, ia.roofHatchOpen ? 1 : 0, 5.5, dt);
+    if (step.changed) {
+      ia.roofHatchBlend = step.value;
+      groups.roofHatchPivot.rotation.z = -2.18 * step.value;
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  // Middle-Room Hearth Cooking Pot Lid
+  if (interactiveCovers.cookPotLid) {
+    const step = stepBlend(ia.cookPotBlend, ia.cookPotOpen ? 1 : 0, 7.0, dt);
+    if (step.changed) {
+      ia.cookPotBlend = step.value;
+      const b = step.value;
+      const arc = Math.sin(b * Math.PI) * 0.16;
+      interactiveCovers.cookPotLid.position.set(
+        0.30 * b,
+        0.268 * (1 - b) + 0.015 * b + arc,
+        0.02 * (1 - b) + 0.34 * b,
+      );
+      interactiveCovers.cookPotLid.rotation.set(0.04 * b, 0.55 * b, Math.sin(b * Math.PI) * 0.16);
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  // Chore-Room Tabun Bread Oven Clay Cover
+  if (interactiveCovers.tabunCover) {
+    const step = stepBlend(ia.tabunBlend, ia.tabunOpen ? 1 : 0, 6.5, dt);
+    if (step.changed) {
+      ia.tabunBlend = step.value;
+      const b = step.value;
+      const arc = Math.sin(b * Math.PI) * 0.20;
+      interactiveCovers.tabunCover.position.set(
+        0.54 * b,
+        0.66 * (1 - b) + 0.012 * b + arc,
+        0.34 * b,
+      );
+      interactiveCovers.tabunCover.rotation.set(0.03 * b, 0.45 * b, Math.sin(b * Math.PI) * 0.18);
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  // Upper Kataluma Woven Dining Food Cover (Tabaq)
+  if (interactiveCovers.diningFoodCover) {
+    const step = stepBlend(ia.diningCoverBlend, ia.diningCoverOpen ? 1 : 0, 6.8, dt);
+    if (step.changed) {
+      ia.diningCoverBlend = step.value;
+      const b = step.value;
+      const arc = Math.sin(b * Math.PI) * 0.24;
+      interactiveCovers.diningFoodCover.position.set(
+        -0.11 * b,
+        0.11 * (1 - b) + 0.0 * b + arc,
+        0.84 * b,
+      );
+      interactiveCovers.diningFoodCover.rotation.y = 0.4 * b;
+      if (step.settled) shadowRefreshNeeded = true;
+    }
+  }
+
+  if (shadowRefreshNeeded) {
+    renderer.shadowMap.needsUpdate = true;
   }
 
   // 4. Camera Tween (Orbit mode) or Walk-Through movement
@@ -908,11 +1221,12 @@ window.addEventListener('resize', () => {
   wakeRender();
 });
 
-// Expose debug/inspection hook cleanly on window for Stage 2 & verification
+// Expose debug/inspection hook cleanly on window for verification
 window.__BETHLEHEM_APP__ = {
   state,
   groups,
   HOUSE_DIMS,
+  interactables,
   selectTourStop,
   setCutaway,
   setPeopleVisibility,
@@ -920,6 +1234,7 @@ window.__BETHLEHEM_APP__ = {
   teleportWalkFloor,
   toggleDayNight,
   toggleCisternCover,
+  toggleInteractable,
   wakeRender,
 };
 

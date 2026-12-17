@@ -94,8 +94,9 @@ function createBasket(radius = 0.24, height = 0.34, mats, fillMat = null) {
 /**
  * First-century Herodian clay oil lamp with animated glowing flame & PointLight.
  */
-function createOilLamp({ x, y, z, mats, intensity = 2.6, distance = 6.5, castShadow = false }) {
+function createOilLamp({ x, y, z, mats, intensity = 2.6, distance = 6.5, castShadow = false, label = 'Oil Lamp' }) {
   const g = new THREE.Group();
+  g.name = label;
   g.position.set(x, y, z);
 
   // Wheel-thrown saucer body
@@ -121,6 +122,14 @@ function createOilLamp({ x, y, z, mats, intensity = 2.6, distance = 6.5, castSha
   core.position.set(0, 0.068, 0.095);
   g.add(core);
 
+  // Enlarged invisible hit-sphere so tiny clay lamps are easy to hover and click
+  const hitSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 8, 6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false }),
+  );
+  hitSphere.position.set(0, 0.08, 0.04);
+  g.add(hitSphere);
+
   // Soft warm amber light (kept shadow-free to avoid 6-pass cubemap overhead per lamp)
   const light = new THREE.PointLight(0xffa748, intensity, distance, 1.55);
   light.position.set(0, 0.22, 0.09);
@@ -129,6 +138,7 @@ function createOilLamp({ x, y, z, mats, intensity = 2.6, distance = 6.5, castSha
 
   return {
     group: g,
+    label,
     light,
     flame,
     baseIntensity: intensity,
@@ -306,12 +316,41 @@ export function populateFurnishings(groups, mats) {
   tabun.receiveShadow = true;
   tabunGroup.add(tabun);
 
-  // Warm glowing ember bed inside top opening of tabun
+  // Warm glowing ember bed + freshly baking flatbread inside top opening of tabun
   const emberMat = new THREE.MeshBasicMaterial({ color: 0xff6b26 });
   const embers = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10), emberMat);
   embers.rotation.x = -Math.PI / 2;
   embers.position.y = 0.55;
   tabunGroup.add(embers);
+
+  const bakingFlatbread = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.13, 0.022, 12),
+    mats.terracottaPale,
+  );
+  bakingFlatbread.position.set(0.01, 0.568, 0.0);
+  tabunGroup.add(bakingFlatbread);
+
+  // Interactive domed clay tabun oven lid (ghata) with clay loop handle
+  const tabunCover = new THREE.Group();
+  tabunCover.name = 'TabunOvenCover';
+  tabunCover.position.set(0, 0.66, 0);
+  const tLidDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.225, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    mats.terracottaPale,
+  );
+  tLidDome.scale.set(1, 0.52, 1);
+  tLidDome.castShadow = true;
+  tLidDome.receiveShadow = true;
+  tabunCover.add(tLidDome);
+  const tLidHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.048, 0.013, 6, 12, Math.PI),
+    mats.terracotta,
+  );
+  tLidHandle.position.y = 0.105;
+  tLidHandle.castShadow = true;
+  tabunCover.add(tLidHandle);
+  tabunGroup.add(tabunCover);
+
   lower.add(tabunGroup);
 
   // Stone saddle grinding quern & handstone (for grinding wheat into flour)
@@ -596,6 +635,37 @@ export function populateFurnishings(groups, mats) {
   cookPot.receiveShadow = true;
   hearthGroup.add(cookPot);
 
+  // Warm simmering lentil stew visible inside the pot when lid is lifted
+  const stewMat = new THREE.MeshStandardMaterial({
+    color: 0x9c4d1f,
+    roughness: 0.35,
+    metalness: 0.05,
+  });
+  const potStew = new THREE.Mesh(new THREE.CircleGeometry(0.095, 12), stewMat);
+  potStew.rotation.x = -Math.PI / 2;
+  potStew.position.set(0.0, 0.242, 0.02);
+  hearthGroup.add(potStew);
+
+  // Interactive fitted domed terracotta cooking pot lid with pinched knob
+  const cookPotLid = new THREE.Group();
+  cookPotLid.name = 'CookingPotLid';
+  cookPotLid.position.set(0.0, 0.268, 0.02);
+  const pLidRim = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.122, 0.018, 14), mats.terracottaDark);
+  pLidRim.castShadow = true;
+  cookPotLid.add(pLidRim);
+  const pLidDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.116, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.45),
+    mats.terracottaDark,
+  );
+  pLidDome.scale.set(1, 0.48, 1);
+  pLidDome.position.y = 0.005;
+  pLidDome.castShadow = true;
+  cookPotLid.add(pLidDome);
+  const pLidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), mats.terracottaPale);
+  pLidKnob.position.y = 0.068;
+  cookPotLid.add(pLidKnob);
+  hearthGroup.add(cookPotLid);
+
   // Two tiny clay juglets / oil & condiment jars flanking the cooking pot on the hearthstones
   const jugletLeft = createAmphora(0.20, mats.terracottaPale, false);
   jugletLeft.position.set(-0.22, 0.06, -0.10);
@@ -691,6 +761,32 @@ export function populateFurnishings(groups, mats) {
   mainDish.position.set(0, 0.105, 0);
   diningGroup.add(mainDish);
 
+  const mainStew = new THREE.Mesh(new THREE.CircleGeometry(0.155, 14), stewMat);
+  mainStew.rotation.x = -Math.PI / 2;
+  mainStew.position.set(0, 0.168, 0);
+  diningGroup.add(mainStew);
+
+  // Interactive domed handwoven Levantine reed food cover (tabaq) over central stew bowl
+  const diningFoodCover = new THREE.Group();
+  diningFoodCover.name = 'DiningFoodCover';
+  diningFoodCover.position.set(0, 0.11, 0);
+  const fcDome = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.21, 16, 1, true),
+    mats.reedMat,
+  );
+  fcDome.position.y = 0.105;
+  fcDome.castShadow = true;
+  fcDome.receiveShadow = true;
+  diningFoodCover.add(fcDome);
+  const fcRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.015, 6, 16), mats.darkTimber);
+  fcRim.rotation.x = Math.PI / 2;
+  fcRim.position.y = 0.008;
+  diningFoodCover.add(fcRim);
+  const fcKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), mats.darkTimber);
+  fcKnob.position.y = 0.218;
+  diningFoodCover.add(fcKnob);
+  diningGroup.add(diningFoodCover);
+
   const sideDish1 = createBowl(0.11, mats.terracottaPale);
   sideDish1.position.set(-0.28, 0.105, 0.15);
   diningGroup.add(sideDish1);
@@ -772,6 +868,7 @@ export function populateFurnishings(groups, mats) {
     intensity: 3.8,
     distance: 9.0,
     castShadow: true,
+    label: 'Hanging Oil Lamp',
   });
   upper.add(upperCenterLamp.group);
   lamps.push(upperCenterLamp);
@@ -789,9 +886,17 @@ export function populateFurnishings(groups, mats) {
     mats,
     intensity: 2.5,
     distance: 7.5,
+    label: 'Upper Room Oil Lamp',
   });
   upper.add(upperBackLamp.group);
   lamps.push(upperBackLamp);
 
-  return { lamps };
+  return {
+    lamps,
+    interactiveCovers: {
+      tabunCover,
+      cookPotLid,
+      diningFoodCover,
+    },
+  };
 }

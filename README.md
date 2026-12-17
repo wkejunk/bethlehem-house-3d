@@ -10,7 +10,11 @@ An interactive 3D architectural reconstruction of a first-century Judean four-ro
   - **Orbit** and **Walk Inside** (first-person drag-to-look, `WASD`/Arrow keys, on-screen pad, and instant floor switcher).
   - **Cutaway Views** (`Enclosed`, `Front Cutaway`, `Open Upper`, `Ground "E" Plan`, and per-wall toggles).
   - **Daylight / Night · Oil Lamps** atmospheric toggle with flickering Herodian clay lamps and starry Bethlehem sky.
-  - **Interactive Cistern Cover** (click directly on the cistern cover in the chore room or use the drawer toggle).
+  - **Interactive 3D Objects** (hover for tooltip, click directly in 3D):
+    - **5 Herodian Oil Lamps** — click any lamp in Daylight to switch to Bethlehem Night (and click again to switch back to Daylight)
+    - **Animal Pen Gate** & **Front Cedar Door** — swing smoothly open and closed
+    - **Food & Cooking Covers** — middle-room cooking pot lid (lentil stew), chore-room *tabun* bread oven cover (embers & flatbread), and upper *kataluma* woven *tabaq* dining cover
+    - **Chore-Room Water Cistern Cover** & **Flat Roof Hatch Cover** — slide/swing open and closed
 - **Toggleable Luke 2 People** (off by default for clean architectural inspection):
   - Master **People (Luke 2)** checkbox to add/remove everyone at once
   - **Upper Room Guests (26)** — max census capacity crowding the *kataluma*

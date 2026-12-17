@@ -227,6 +227,9 @@ export function buildPillaredHouse(mats) {
     mangerHighlight: null,
     cisternGroup: null,
     cisternCover: null,
+    frontDoorPivot: null,
+    penGatePivot: null,
+    roofHatchPivot: null,
   };
 
   Object.values(groups).forEach((g) => {
@@ -380,17 +383,26 @@ export function buildPillaredHouse(mats) {
 
   // Heavy planked cedar door swung gently inward so interior is inviting when walking in
   const doorPivot = new THREE.Group();
+  doorPivot.name = 'FrontCedarDoor';
   doorPivot.position.set(-doorHalfW + 0.06, 0, innerHalfD + 0.05);
   doorPivot.rotation.y = 1.18; // swung inward ~68 deg
-  const doorPanel = makeBox(doorHalfW * 2 - 0.12, doorH - 0.06, 0.07, mats.timber);
-  doorPanel.position.set((doorHalfW * 2 - 0.12) / 2, (doorH - 0.06) / 2 + 0.02, 0);
+  const doorW = doorHalfW * 2 - 0.12;
+  const doorPanel = makeBox(doorW, doorH - 0.06, 0.07, mats.timber);
+  doorPanel.position.set(doorW / 2, (doorH - 0.06) / 2 + 0.02, 0);
   doorPivot.add(doorPanel);
   for (const by of [0.42, 1.05, 1.68]) {
-    const batten = makeBox(doorHalfW * 2 - 0.16, 0.10, 0.10, mats.darkTimber);
-    batten.position.set((doorHalfW * 2 - 0.12) / 2, by, 0.02);
+    const batten = makeBox(doorW - 0.04, 0.10, 0.10, mats.darkTimber);
+    batten.position.set(doorW / 2, by, 0.02);
     doorPivot.add(batten);
   }
+  // Carved wooden pull handles on both faces of the cedar door
+  for (const hz of [-0.06, 0.06]) {
+    const pull = makeBox(0.05, 0.22, 0.05, mats.darkTimber);
+    pull.position.set(doorW - 0.14, 1.04, hz);
+    doorPivot.add(pull);
+  }
   groups.frontWallLower.add(doorPivot);
+  groups.frontDoorPivot = doorPivot;
 
   // =========================================================================
   // 3. GROUND FLOOR "CAPITAL LETTER E" INTERIOR ARCHITECTURE
@@ -589,23 +601,32 @@ export function buildPillaredHouse(mats) {
   rightStoneEndCurb.position.set(rightColX, 0.29, -1.80);
   groups.groundBase.add(rightStoneEndCurb);
 
-  // -- SLATTED WOODEN PEN FENCE ACROSS THE FRONT OF THE ANIMAL PEN --
-  // (Matching Harvard Semitic Museum mockup: low stick/slatted fence between front-right pillar and right wall)
+  // -- SLATTED WOODEN PEN FENCE & HINGED SWINGING GATE ACROSS ANIMAL PEN --
+  // Fixed right fence section (X: 2.76 .. 4.20) + interactive hinged gate (X: 1.72 .. 2.76)
   const penFence = new THREE.Group();
   const fenceZ = 3.12;
-  const fenceStartX = rightColX + 0.24;
+  const gatePivotX = 2.76;
+  const gateWidth = 1.04; // extends -X from hinge post (2.76) to front-right pillar (1.72)
   const fenceEndX = innerHalfW - 0.05;
-  const fenceLen = fenceEndX - fenceStartX;
+  const fixedLen = fenceEndX - gatePivotX;
 
+  // Stout wooden hinge post separating fixed fence from swinging pen gate
+  const hingePost = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.060, 1.16, 8), mats.darkTimber);
+  hingePost.position.set(gatePivotX, 0.58, fenceZ);
+  hingePost.castShadow = true;
+  hingePost.receiveShadow = true;
+  penFence.add(hingePost);
+
+  // Fixed right slatted fence panel (hinge post to right outer wall)
   for (const railY of [0.35, 0.85]) {
-    const rail = makeBox(fenceLen, 0.06, 0.06, mats.darkTimber);
-    rail.position.set((fenceStartX + fenceEndX) / 2, railY, fenceZ);
+    const rail = makeBox(fixedLen, 0.06, 0.06, mats.darkTimber);
+    rail.position.set((gatePivotX + fenceEndX) / 2, railY, fenceZ);
     penFence.add(rail);
   }
-  const slatCount = 13;
-  for (let i = 0; i < slatCount; i++) {
-    const sx = fenceStartX + 0.10 + (i / (slatCount - 1)) * (fenceLen - 0.20);
-    const slatH = 1.02 + Math.sin(i * 2.1) * 0.06;
+  const fixedSlats = 7;
+  for (let i = 0; i < fixedSlats; i++) {
+    const sx = gatePivotX + 0.14 + (i / (fixedSlats - 1)) * (fixedLen - 0.24);
+    const slatH = 1.02 + Math.sin(i * 2.1) * 0.05;
     const slat = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, slatH, 6), mats.timber);
     slat.position.set(sx, slatH / 2, fenceZ);
     slat.rotation.z = Math.sin(i * 1.7) * 0.03;
@@ -613,7 +634,42 @@ export function buildPillaredHouse(mats) {
     slat.receiveShadow = true;
     penFence.add(slat);
   }
+
+  // Interactive Hinged Pen Gate (pivots outward into front-right clearance on click!)
+  const penGatePivot = new THREE.Group();
+  penGatePivot.name = 'AnimalPenGate';
+  penGatePivot.position.set(gatePivotX, 0, fenceZ);
+
+  for (const railY of [0.35, 0.85]) {
+    const gRail = makeBox(gateWidth, 0.065, 0.065, mats.darkTimber);
+    gRail.position.set(-gateWidth / 2, railY, 0);
+    penGatePivot.add(gRail);
+  }
+  // Diagonal timber brace identifying it clearly as a swinging farm gate
+  const diagLen = Math.hypot(gateWidth - 0.14, 0.50);
+  const gBrace = makeBox(diagLen, 0.05, 0.05, mats.darkTimber);
+  gBrace.position.set(-gateWidth / 2, 0.60, 0.032);
+  gBrace.rotation.z = Math.atan2(0.50, gateWidth - 0.14);
+  penGatePivot.add(gBrace);
+
+  const gateSlats = 6;
+  for (let i = 0; i < gateSlats; i++) {
+    const gx = -0.10 - (i / (gateSlats - 1)) * (gateWidth - 0.20);
+    const slatH = 1.03 + Math.sin((i + 3) * 1.9) * 0.04;
+    const slat = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, slatH, 6), mats.timber);
+    slat.position.set(gx, slatH / 2, 0);
+    slat.castShadow = true;
+    slat.receiveShadow = true;
+    penGatePivot.add(slat);
+  }
+  // Rope latch loop at pillar end of gate
+  const latchRope = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 6, 12), mats.straw);
+  latchRope.position.set(-gateWidth + 0.04, 0.85, 0.04);
+  penGatePivot.add(latchRope);
+
+  penFence.add(penGatePivot);
   groups.groundBase.add(penFence);
+  groups.penGatePivot = penGatePivot;
 
   // =========================================================================
   // 4b. SMALL HOUSEHOLD WATER CISTERN WITH FITTED COVER (Lower Middle Room)
@@ -1015,11 +1071,32 @@ export function buildPillaredHouse(mats) {
   rhRight.position.set(roofHatchX1 + 0.05, roofFloorY + rhCurbH / 2, (roofHatchZ0 + roofHatchZ1) / 2);
   groups.roofStructure.add(rhRight);
 
-  // Propped-open reed/wood hatch cover leaning beside roof opening
-  const hatchCover = makeBox(0.95, 0.06, 1.32, mats.timber);
-  hatchCover.position.set(roofHatchX1 + 0.42, roofFloorY + 0.36, (roofHatchZ0 + roofHatchZ1) / 2);
-  hatchCover.rotation.z = -1.05;
-  groups.roofStructure.add(hatchCover);
+  // Interactive hinged wooden roof hatch cover (starts propped open; click to close/open)
+  const roofHatchPivot = new THREE.Group();
+  roofHatchPivot.name = 'RoofHatchCover';
+  roofHatchPivot.position.set(roofHatchX1 + 0.06, roofFloorY + rhCurbH + 0.02, (roofHatchZ0 + roofHatchZ1) / 2);
+  roofHatchPivot.rotation.z = -2.18; // propped open beside the roof curb by default
+
+  const hatchW = (roofHatchX1 - roofHatchX0) + 0.14;
+  const hatchD = (roofHatchZ1 - roofHatchZ0) + 0.12;
+  const hatchSlab = makeBox(hatchW, 0.055, hatchD, mats.timber);
+  hatchSlab.position.set(-hatchW / 2, 0.028, 0);
+  roofHatchPivot.add(hatchSlab);
+
+  for (const bz of [-0.42, 0.42]) {
+    const hb = makeBox(hatchW - 0.08, 0.04, 0.08, mats.darkTimber);
+    hb.position.set(-hatchW / 2, 0.065, bz);
+    roofHatchPivot.add(hb);
+  }
+  const hatchHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.06, 0.014, 6, 12, Math.PI),
+    mats.darkTimber,
+  );
+  hatchHandle.position.set(-hatchW + 0.18, 0.055, 0);
+  roofHatchPivot.add(hatchHandle);
+
+  groups.roofStructure.add(roofHatchPivot);
+  groups.roofHatchPivot = roofHatchPivot;
 
   // -- DEUTERONOMY 22:8 ROOF PARAPET WALLS --
   const paraT = 0.36;
