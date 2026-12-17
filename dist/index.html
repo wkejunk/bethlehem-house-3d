@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bethlehem Four-Room Pillared House — Interactive 3D Reconstruction (Luke 2)</title>
+  <meta name="description" content="Interactive 3D architectural reconstruction of a first-century Bethlehem four-room pillared house based on Luke 2 and Dr. Michael LeFebvre's biblical archaeology research." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="viewport" aria-label="Interactive 3D view of a first-century Bethlehem four-room pillared house"></div>
+  <div id="pin-layer" aria-hidden="false"></div>
+
+  <!-- Top Header Bar -->
+  <header class="hud-header">
+    <div class="brand">
+      <div class="brand-title-row">
+        <h1>Bethlehem Pillared House</h1>
+        <span class="stage-tag">Stage 2 · Luke 2 Scene</span>
+      </div>
+      <p class="brand-sub">First-Century Judean Four-Room House · Luke 2:7</p>
+    </div>
+
+    <div class="header-actions">
+      <div class="segmented" role="group" aria-label="Camera mode">
+        <button id="btn-mode-orbit" class="seg-btn active" type="button">Orbit</button>
+        <button id="btn-mode-walk" class="seg-btn" type="button">Walk Inside</button>
+      </div>
+      <button id="btn-day-night" class="pill-btn" type="button" title="Toggle Daylight / Bethlehem Night (N)">Daylight</button>
+      <button id="btn-labels" class="pill-btn active" type="button">Labels On</button>
+    </div>
+  </header>
+
+  <!-- Right Cutaway & People Controls Panel -->
+  <aside id="cutaway-drawer" class="cutaway-drawer" aria-label="Architectural cutaway and people controls">
+    <div class="drawer-head">
+      <span class="drawer-title">Views &amp; People</span>
+      <button id="btn-toggle-controls" class="icon-toggle" type="button" title="Collapse or expand panel">▾</button>
+    </div>
+    <div class="drawer-body">
+      <div class="preset-grid">
+        <button class="cutaway-preset active" data-preset="enclosed" type="button">Enclosed</button>
+        <button class="cutaway-preset" data-preset="frontCut" type="button">Front Cutaway</button>
+        <button class="cutaway-preset" data-preset="openUpper" type="button">Open Upper</button>
+        <button class="cutaway-preset" data-preset="groundPlan" type="button">Ground "E" Plan</button>
+      </div>
+      <div class="divider"></div>
+      <div class="layer-list">
+        <label class="layer-check"><input id="chk-front" type="checkbox" checked /><span>Front Wall &amp; Door</span></label>
+        <label class="layer-check"><input id="chk-right" type="checkbox" checked /><span>Right Wall (Animal Pen)</span></label>
+        <label class="layer-check"><input id="chk-upper" type="checkbox" checked /><span>Upper Floor (Kataluma)</span></label>
+        <label class="layer-check"><input id="chk-roof" type="checkbox" checked /><span>Flat Roof &amp; Parapet</span></label>
+        <label class="layer-check"><input id="chk-cistern-cover" type="checkbox" checked /><span>Cistern Cover Closed</span></label>
+      </div>
+      <div class="divider"></div>
+      <label class="drawer-subtitle drawer-subtitle-check">
+        <input id="chk-people-all" type="checkbox" />
+        <span>People (Luke 2)</span>
+      </label>
+      <div class="layer-list layer-list-sub">
+        <label class="layer-check"><input id="chk-people-upper" type="checkbox" /><span>Upper Room Guests (26)</span></label>
+        <label class="layer-check"><input id="chk-people-lower" type="checkbox" /><span>Holy Family (3)</span></label>
+        <label class="layer-check"><input id="chk-people-helpers" type="checkbox" /><span>Lower Floor · Family (2)</span></label>
+        <label class="layer-check"><input id="chk-people-shepherds" type="checkbox" /><span>Visiting Shepherds (5)</span></label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Walk-Through Mode HUD -->
+  <div id="walk-hud" class="walk-hud hidden" aria-label="Walk-through controls">
+    <div class="walk-floors">
+      <span class="walk-label">Floor:</span>
+      <button class="walk-floor-btn active" data-floor="lower" type="button">Lower Floor</button>
+      <button class="walk-floor-btn" data-floor="upper" type="button">Upper Kataluma</button>
+      <button class="walk-floor-btn" data-floor="roof" type="button">Flat Roof</button>
+      <button class="walk-floor-btn" data-floor="outside" type="button">Outside Door</button>
+    </div>
+    <div class="walk-help-row">
+      <span class="walk-hint">Drag to look · WASD / Arrows to walk</span>
+      <div class="walk-pad" aria-label="On-screen movement pad">
+        <button id="pad-left" class="pad-btn" type="button" aria-label="Step left">◀</button>
+        <button id="pad-fwd" class="pad-btn" type="button" aria-label="Walk forward">▲</button>
+        <button id="pad-back" class="pad-btn" type="button" aria-label="Walk backward">▼</button>
+        <button id="pad-right" class="pad-btn" type="button" aria-label="Step right">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Luke 2 & Archaeological Info Card -->
+  <section id="info-card" class="info-card" aria-live="polite">
+    <div class="info-head">
+      <span id="info-badge" class="info-badge">Stop 1 of 7</span>
+      <button id="btn-close-info" class="close-btn" type="button" aria-label="Close commentary panel">✕</button>
+    </div>
+    <h2 id="info-title">First-Century Bethlehem Pillared House</h2>
+    <blockquote id="info-scripture"></blockquote>
+    <p id="info-desc"></p>
+  </section>
+
+  <!-- Bottom Guided Tour Strip -->
+  <nav id="tour-strip" class="tour-strip" aria-label="Guided architectural tour stops"></nav>
+
+  <script src="./bundle.js"></script>
+</body>
+</html>

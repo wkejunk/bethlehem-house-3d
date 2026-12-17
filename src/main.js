@@ -1,0 +1,926 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createMaterialLibrary } from './textures.js';
+import { buildPillaredHouse, HOUSE_DIMS } from './house.js';
+import { populateFurnishings } from './furnishings.js';
+import { populateAnimals } from './animals.js';
+import { populatePeople } from './people.js';
+import { TOUR_STOPS } from './annotations.js';
+
+// =========================================================================
+// SCENE, CAMERA & RENDERER SETUP
+// =========================================================================
+const container = document.getElementById('viewport');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(
+  46,
+  window.innerWidth / window.innerHeight,
+  0.08,
+  140,
+);
+camera.position.set(10.5, 6.8, 12.2);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+
+// Detect software WebGL (e.g. SwiftShader / llvmpipe / headless) so we never starve the UI thread
+let isSoftwareRenderer = false;
+try {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const rendererStr = dbg
+    ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
+    : String(gl.getParameter(gl.RENDERER) || '');
+  isSoftwareRenderer = /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(rendererStr);
+} catch (_) {
+  isSoftwareRenderer = false;
+}
+
+renderer.setPixelRatio(isSoftwareRenderer ? 1 : Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // Re-render static shadows ONLY when cutaways change!
+renderer.shadowMap.needsUpdate = true;
+renderer.shadowMap.type = isSoftwareRenderer ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+container.appendChild(renderer.domElement);
+
+// Orbit Controls (active in Orbit mode)
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.08;
+orbit.maxPolarAngle = Math.PI * 0.495;
+orbit.minDistance = 1.8;
+orbit.maxDistance = 30;
+orbit.target.set(0.0, 2.6, 0.2);
+
+// =========================================================================
+// ATMOSPHERE: DAYLIGHT & STARRY BETHLEHEM NIGHT
+// =========================================================================
+const DAY_BG = new THREE.Color('#d9cbb4');
+const NIGHT_BG = new THREE.Color('#0c1428');
+const currentBg = DAY_BG.clone();
+scene.background = currentBg;
+scene.fog = new THREE.FogExp2(DAY_BG.getHex(), 0.012);
+
+// Sky hemisphere fill
+const hemiLight = new THREE.HemisphereLight(0xfff5e4, 0x8f7454, 0.85);
+scene.add(hemiLight);
+
+// Primary Sun / Moon directional light with static-on-demand shadows
+const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.25);
+sunLight.position.set(13, 18, 11);
+sunLight.castShadow = true;
+const shadowRes = isSoftwareRenderer ? 512 : 1024;
+sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 48;
+sunLight.shadow.camera.left = -12;
+sunLight.shadow.camera.right = 12;
+sunLight.shadow.camera.top = 12;
+sunLight.shadow.camera.bottom = -12;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+// Subtle warm bounce fill from opposite front-left
+const bounceLight = new THREE.DirectionalLight(0xdcc098, 0.48);
+bounceLight.position.set(-10, 6, 9);
+scene.add(bounceLight);
+
+// Starfield dome for Bethlehem Night mode
+function createStarfield() {
+  const count = 900;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(0.15 + Math.random() * 0.85); // upper hemisphere
+    const r = 52 + Math.random() * 14;
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi);
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+    const warmth = 0.85 + Math.random() * 0.15;
+    colors[i * 3] = warmth;
+    colors[i * 3 + 1] = warmth * (0.92 + Math.random() * 0.08);
+    colors[i * 3 + 2] = 0.82 + Math.random() * 0.18;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.42,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+
+  // Bright star in the eastern Bethlehem sky
+  const brightStar = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d4, transparent: true, opacity: 0.0 }),
+  );
+  brightStar.position.set(18, 28, -32);
+  pts.add(brightStar);
+
+  return { pts, mat, brightStar };
+}
+const starfield = createStarfield();
+scene.add(starfield.pts);
+
+// =========================================================================
+// BUILD HOUSE, FURNISHINGS & ANIMALS
+// =========================================================================
+const mats = createMaterialLibrary();
+const { root: houseRoot, groups } = buildPillaredHouse(mats);
+scene.add(houseRoot);
+
+const { lamps } = populateFurnishings(groups, mats);
+const { animals } = populateAnimals(groups, mats);
+const { people } = populatePeople(groups, mats);
+
+// =========================================================================
+// STATE MANAGEMENT
+// =========================================================================
+const state = {
+  isNight: false,
+  nightBlend: 0, // 0 = daylight, 1 = night
+  mode: 'orbit', // 'orbit' | 'walk'
+  walkFloor: 'lower', // 'lower' | 'upper' | 'roof' | 'outside'
+  cutaway: {
+    front: true, // true = wall visible
+    right: true,
+    upper: true,
+    roof: true,
+  },
+  people: {
+    upper: false,
+    lower: false,
+    helpers: false,
+    shepherds: false,
+  },
+  showLabels: true,
+  activeStopId: 'exterior',
+  cisternClosed: true,
+  cisternOpenBlend: 0, // 0 = seated closed, 1 = slid open beside collar
+};
+
+// Smooth camera transition tween for Orbit mode
+let camTween = null;
+
+function applyCutawayVisibility() {
+  const { front, right, upper, roof } = state.cutaway;
+  // Lower walls
+  groups.frontWallLower.visible = front;
+  groups.rightWallLower.visible = right;
+  // Upper level
+  groups.upperStructure.visible = upper;
+  groups.upperFurnishings.visible = upper;
+  groups.frontWallUpper.visible = upper && front;
+  groups.rightWallUpper.visible = upper && right;
+  // Roof level
+  const roofVis = upper && roof;
+  groups.roofStructure.visible = roofVis;
+  groups.roofFrontParapet.visible = roofVis && front;
+  groups.roofRightParapet.visible = roofVis && right;
+  // People per level + helpers + shepherds
+  groups.upperPeopleGroup.visible = upper && state.people.upper;
+  groups.lowerPeopleGroup.visible = state.people.lower;
+  groups.lowerHelpersGroup.visible = state.people.helpers;
+  groups.shepherdsGroup.visible = state.people.shepherds;
+
+  renderer.shadowMap.needsUpdate = true;
+  syncCutawayUI();
+}
+
+function setCutaway(next) {
+  state.cutaway = { ...state.cutaway, ...next };
+  // If upper is turned off, also keep roof logically off unless re-enabled
+  applyCutawayVisibility();
+}
+
+function setPeopleVisibility(next) {
+  state.people = { ...state.people, ...next };
+  applyCutawayVisibility();
+  wakeRender(900);
+}
+
+function transitionToOrbitView(posArr, targetArr, duration = 0.85) {
+  if (state.mode === 'walk') {
+    setCameraMode('orbit');
+  }
+  camTween = {
+    startPos: camera.position.clone(),
+    endPos: new THREE.Vector3(...posArr),
+    startTarget: orbit.target.clone(),
+    endTarget: new THREE.Vector3(...targetArr),
+    t: 0,
+    duration,
+  };
+}
+
+// =========================================================================
+// FIRST-PERSON WALK-THROUGH ENGINE (Drag-to-Look + WASD/Arrows + Floor Jump)
+// =========================================================================
+const walk = {
+  yaw: 0, // looking along -Z (into house)
+  pitch: -0.05,
+  isDragging: false,
+  lastX: 0,
+  lastY: 0,
+  keys: new Set(),
+  padDir: { forward: 0, right: 0 },
+  eyeOffset: 1.62,
+};
+
+const WALK_SPAWNS = {
+  outside: { pos: [0.0, 1.62, 6.6], yaw: 0, pitch: 0.04 },
+  lower: { pos: [-0.25, 1.62, 3.65], yaw: -0.35, pitch: -0.14 },
+  upper: { pos: [-1.75, HOUSE_DIMS.upperFloorY + 1.62, 2.35], yaw: -0.58, pitch: -0.14 },
+  roof: { pos: [-1.4, HOUSE_DIMS.roofFloorY + 1.62, 2.1], yaw: -0.45, pitch: -0.1 },
+};
+
+function updateWalkOrientation() {
+  const euler = new THREE.Euler(walk.pitch, walk.yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(euler);
+}
+
+function teleportWalkFloor(floorKey) {
+  state.walkFloor = floorKey;
+  const sp = WALK_SPAWNS[floorKey] || WALK_SPAWNS.lower;
+  camera.position.set(...sp.pos);
+  walk.yaw = sp.yaw;
+  walk.pitch = sp.pitch;
+  updateWalkOrientation();
+
+  // Ensure structure is visible around player when walking inside!
+  if (floorKey === 'upper') {
+    setCutaway({ front: true, right: true, upper: true, roof: true });
+  } else if (floorKey === 'roof') {
+    setCutaway({ front: true, right: true, upper: true, roof: true });
+  }
+  syncWalkFloorUI();
+}
+
+function setCameraMode(mode) {
+  state.mode = mode;
+  camTween = null;
+
+  if (mode === 'walk') {
+    orbit.enabled = false;
+    // Close cutaways for authentic fully enclosed walk-through!
+    setCutaway({ front: true, right: true, upper: true, roof: true });
+    teleportWalkFloor(state.walkFloor === 'roof' ? 'lower' : state.walkFloor);
+    document.body.classList.add('mode-walk');
+  } else {
+    orbit.enabled = true;
+    document.body.classList.remove('mode-walk');
+    // Aim orbit target just ahead of current camera smoothly
+    const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    orbit.target.copy(camera.position).addScaledVector(lookDir, 4.5);
+    orbit.target.y = Math.max(0.5, Math.min(5.5, orbit.target.y));
+    orbit.update();
+  }
+  syncModeUI();
+}
+
+// Mouse & touch drag-to-look in Walk mode
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (state.mode !== 'walk') {
+    camTween = null; // user grabbed orbit camera
+    return;
+  }
+  walk.isDragging = true;
+  walk.lastX = e.clientX;
+  walk.lastY = e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (state.mode !== 'walk' || !walk.isDragging) return;
+  const dx = e.clientX - walk.lastX;
+  const dy = e.clientY - walk.lastY;
+  walk.lastX = e.clientX;
+  walk.lastY = e.clientY;
+  walk.yaw -= dx * 0.0042;
+  walk.pitch = Math.max(-1.25, Math.min(1.15, walk.pitch - dy * 0.0038));
+  updateWalkOrientation();
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  walk.isDragging = false;
+  if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+    renderer.domElement.releasePointerCapture(e.pointerId);
+  }
+});
+
+// Keyboard navigation
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  const code = e.code;
+  walk.keys.add(code);
+
+  if (code === 'KeyN') {
+    toggleDayNight();
+  } else if (code === 'KeyV') {
+    setCameraMode(state.mode === 'walk' ? 'orbit' : 'walk');
+  } else if (code === 'Digit1') {
+    selectTourStop('exterior');
+  } else if (code === 'Digit2') {
+    selectTourStop('manger');
+  } else if (code === 'Digit3') {
+    selectTourStop('kataluma');
+  } else if (code === 'Digit4') {
+    selectTourStop('animals');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  walk.keys.delete(e.code);
+});
+
+function updateWalkMovement(dt) {
+  if (state.mode !== 'walk') return;
+
+  let fwd = walk.padDir.forward;
+  let right = walk.padDir.right;
+  if (walk.keys.has('KeyW') || walk.keys.has('ArrowUp')) fwd += 1;
+  if (walk.keys.has('KeyS') || walk.keys.has('ArrowDown')) fwd -= 1;
+  if (walk.keys.has('KeyD') || walk.keys.has('ArrowRight')) right += 1;
+  if (walk.keys.has('KeyA') || walk.keys.has('ArrowLeft')) right -= 1;
+
+  if (fwd === 0 && right === 0) return;
+
+  const speed = 2.65 * dt;
+  const forwardVec = new THREE.Vector3(-Math.sin(walk.yaw), 0, -Math.cos(walk.yaw));
+  const rightVec = new THREE.Vector3(Math.cos(walk.yaw), 0, -Math.sin(walk.yaw));
+
+  const move = new THREE.Vector3()
+    .addScaledVector(forwardVec, fwd)
+    .addScaledVector(rightVec, right);
+  if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed);
+
+  const nextX = camera.position.x + move.x;
+  const nextZ = camera.position.z + move.z;
+
+  // Keep player smoothly bounded inside walkable zones per floor
+  const limX = HOUSE_DIMS.innerHalfW - 0.38;
+  const limZBack = -HOUSE_DIMS.innerHalfD + 0.42;
+
+  if (state.walkFloor === 'lower' || state.walkFloor === 'outside') {
+    // Allow walking right through the front doorway between inside and courtyard!
+    const inDoorBand = Math.abs(nextX) < 0.56;
+    const isInsideNow = camera.position.z < 4.55;
+    let clampedX = nextX;
+    let clampedZ = nextZ;
+
+    if (isInsideNow) {
+      clampedX = Math.max(-limX, Math.min(limX, nextX));
+      clampedZ = Math.max(limZBack, nextZ);
+      if (!inDoorBand && clampedZ > HOUSE_DIMS.innerHalfD - 0.42) {
+        clampedZ = HOUSE_DIMS.innerHalfD - 0.42;
+      }
+      // Prevent walking straight through the solid right animal-pen barrier wall
+      if (camera.position.x < 1.2 && clampedX > 1.05 && clampedZ < 3.1 && clampedZ > -2.2) {
+        clampedX = 1.05;
+      }
+    } else {
+      // Courtyard outside
+      clampedX = Math.max(-11, Math.min(11, nextX));
+      clampedZ = Math.max(inDoorBand ? 4.2 : 5.55, Math.min(13, nextZ));
+    }
+    camera.position.set(clampedX, walk.eyeOffset, clampedZ);
+    state.walkFloor = camera.position.z < 4.9 ? 'lower' : 'outside';
+  } else if (state.walkFloor === 'upper') {
+    const clampedX = Math.max(-limX, Math.min(limX, nextX));
+    const clampedZ = Math.max(limZBack, Math.min(HOUSE_DIMS.innerHalfD - 0.42, nextZ));
+    camera.position.set(clampedX, HOUSE_DIMS.upperFloorY + walk.eyeOffset, clampedZ);
+  } else if (state.walkFloor === 'roof') {
+    const rLimX = HOUSE_DIMS.outerW / 2 - 0.65;
+    const rLimZ = HOUSE_DIMS.outerD / 2 - 0.65;
+    const clampedX = Math.max(-rLimX, Math.min(rLimX, nextX));
+    const clampedZ = Math.max(-rLimZ, Math.min(rLimZ, nextZ));
+    camera.position.set(clampedX, HOUSE_DIMS.roofFloorY + walk.eyeOffset, clampedZ);
+  }
+}
+
+// =========================================================================
+// INTERACTIVE 3D PINS & LUKE 2 INFO CARD
+// =========================================================================
+const pinLayer = document.getElementById('pin-layer');
+const pinElements = [];
+
+for (const stop of TOUR_STOPS) {
+  const btn = document.createElement('button');
+  btn.className = 'pin-btn';
+  btn.dataset.stopId = stop.id;
+  btn.innerHTML = `<span class="pin-num">${stop.num}</span><span class="pin-label">${stop.shortLabel}</span>`;
+  btn.addEventListener('click', () => selectTourStop(stop.id));
+  pinLayer.appendChild(btn);
+  pinElements.push({
+    el: btn,
+    stop,
+    vec: new THREE.Vector3(...stop.pinPos),
+  });
+}
+
+let cachedInfoRect = null;
+let cachedDrawerRect = null;
+
+function refreshHudRects() {
+  const infoEl = document.getElementById('info-card');
+  const drawerEl = document.getElementById('cutaway-drawer');
+  cachedInfoRect = infoEl && !infoEl.classList.contains('hidden') ? infoEl.getBoundingClientRect() : null;
+  cachedDrawerRect = drawerEl ? drawerEl.getBoundingClientRect() : null;
+}
+
+const overlapsRect = (x, y, rect, padX = 54, padY = 18) =>
+  rect &&
+  x >= rect.left - padX &&
+  x <= rect.right + padX &&
+  y >= rect.top - padY &&
+  y <= rect.bottom + padY;
+
+function updateProjectedPins() {
+  if (!state.showLabels) {
+    if (pinLayer.style.display !== 'none') pinLayer.style.display = 'none';
+    return;
+  }
+  if (pinLayer.style.display !== 'block') pinLayer.style.display = 'block';
+
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const proj = new THREE.Vector3();
+
+  for (const p of pinElements) {
+    let visible = true;
+    if (p.stop.floor === 'upper' && !state.cutaway.upper) visible = false;
+    if (p.stop.floor === 'roof' && (!state.cutaway.upper || !state.cutaway.roof)) visible = false;
+
+    proj.copy(p.vec).project(camera);
+    const sx = (proj.x * 0.5 + 0.5) * w;
+    const sy = (-proj.y * 0.5 + 0.5) * h;
+
+    const show =
+      visible &&
+      proj.z <= 1 &&
+      proj.z >= -1 &&
+      sx >= 56 &&
+      sx <= w - 56 &&
+      sy >= 74 &&
+      sy <= h - 72 &&
+      !overlapsRect(sx, sy, cachedInfoRect) &&
+      !overlapsRect(sx, sy, cachedDrawerRect);
+
+    if (!show) {
+      if (p.lastShow !== false) {
+        p.el.style.opacity = '0';
+        p.el.style.pointerEvents = 'none';
+        p.lastShow = false;
+      }
+      continue;
+    }
+
+    const rx = Math.round(sx * 2) / 2;
+    const ry = Math.round(sy * 2) / 2;
+    if (p.lastX !== rx || p.lastY !== ry) {
+      p.el.style.transform = `translate(-50%, -50%) translate(${rx}px, ${ry}px)`;
+      p.lastX = rx;
+      p.lastY = ry;
+    }
+    if (p.lastShow !== true) {
+      p.el.style.opacity = '1';
+      p.el.style.pointerEvents = 'auto';
+      p.lastShow = true;
+    }
+    const isActive = state.activeStopId === p.stop.id;
+    if (p.lastActive !== isActive) {
+      p.el.classList.toggle('active', isActive);
+      p.lastActive = isActive;
+    }
+  }
+}
+
+function renderInfoCard(stop) {
+  const card = document.getElementById('info-card');
+  if (!stop) {
+    card.classList.add('hidden');
+    requestAnimationFrame(refreshHudRects);
+    return;
+  }
+  card.classList.remove('hidden');
+  document.getElementById('info-badge').textContent = `Stop ${stop.num} of ${TOUR_STOPS.length} · ${stop.subtitle}`;
+  document.getElementById('info-title').textContent = stop.title;
+  document.getElementById('info-scripture').textContent = stop.scripture;
+  document.getElementById('info-desc').textContent = stop.description;
+
+  document.querySelectorAll('.tour-chip').forEach((chip) => {
+    chip.classList.toggle('active', chip.dataset.stopId === stop.id);
+  });
+  requestAnimationFrame(refreshHudRects);
+}
+
+function selectTourStop(stopId) {
+  const stop = TOUR_STOPS.find((s) => s.id === stopId);
+  if (!stop) return;
+  state.activeStopId = stop.id;
+  setCutaway(stop.cutaway);
+  transitionToOrbitView(stop.cameraPos, stop.targetPos, 0.9);
+  renderInfoCard(stop);
+}
+
+// =========================================================================
+// UI BINDINGS
+// =========================================================================
+function toggleDayNight() {
+  state.isNight = !state.isNight;
+  const btn = document.getElementById('btn-day-night');
+  btn.textContent = state.isNight ? 'Night · Oil Lamps' : 'Daylight';
+  btn.classList.toggle('is-night', state.isNight);
+}
+
+function syncCutawayUI() {
+  document.getElementById('chk-front').checked = state.cutaway.front;
+  document.getElementById('chk-right').checked = state.cutaway.right;
+  document.getElementById('chk-upper').checked = state.cutaway.upper;
+  document.getElementById('chk-roof').checked = state.cutaway.roof;
+
+  const chkPAll = document.getElementById('chk-people-all');
+  const chkPU = document.getElementById('chk-people-upper');
+  const chkPL = document.getElementById('chk-people-lower');
+  const chkPH = document.getElementById('chk-people-helpers');
+  const chkPS = document.getElementById('chk-people-shepherds');
+  if (chkPU) chkPU.checked = state.people.upper;
+  if (chkPL) chkPL.checked = state.people.lower;
+  if (chkPH) chkPH.checked = state.people.helpers;
+  if (chkPS) chkPS.checked = state.people.shepherds;
+  if (chkPAll) {
+    const allOn =
+      state.people.upper &&
+      state.people.lower &&
+      state.people.helpers &&
+      state.people.shepherds;
+    const anyOn =
+      state.people.upper ||
+      state.people.lower ||
+      state.people.helpers ||
+      state.people.shepherds;
+    chkPAll.checked = allOn;
+    chkPAll.indeterminate = anyOn && !allOn;
+  }
+
+  const { front, right, upper, roof } = state.cutaway;
+  const presetMap = {
+    enclosed: front && right && upper && roof,
+    frontCut: !front && right && upper && roof,
+    openUpper: !front && right && upper && !roof,
+    groundPlan: !upper,
+  };
+  document.querySelectorAll('.cutaway-preset').forEach((b) => {
+    b.classList.toggle('active', Boolean(presetMap[b.dataset.preset]));
+  });
+}
+
+function syncModeUI() {
+  document.getElementById('btn-mode-orbit').classList.toggle('active', state.mode === 'orbit');
+  document.getElementById('btn-mode-walk').classList.toggle('active', state.mode === 'walk');
+  document.getElementById('walk-hud').classList.toggle('hidden', state.mode !== 'walk');
+}
+
+function syncWalkFloorUI() {
+  document.querySelectorAll('.walk-floor-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.floor === state.walkFloor);
+  });
+}
+
+// Build bottom tour chips
+const tourStrip = document.getElementById('tour-strip');
+for (const stop of TOUR_STOPS) {
+  const chip = document.createElement('button');
+  chip.className = 'tour-chip';
+  chip.dataset.stopId = stop.id;
+  chip.innerHTML = `<span class="chip-n">${stop.num}</span>${stop.shortLabel}`;
+  chip.addEventListener('click', () => selectTourStop(stop.id));
+  tourStrip.appendChild(chip);
+}
+
+// Wire header & panel controls
+document.getElementById('btn-day-night').addEventListener('click', toggleDayNight);
+document.getElementById('btn-mode-orbit').addEventListener('click', () => setCameraMode('orbit'));
+document.getElementById('btn-mode-walk').addEventListener('click', () => setCameraMode('walk'));
+
+document.getElementById('btn-labels').addEventListener('click', () => {
+  state.showLabels = !state.showLabels;
+  const btn = document.getElementById('btn-labels');
+  btn.classList.toggle('active', state.showLabels);
+  btn.textContent = state.showLabels ? 'Labels On' : 'Labels Off';
+});
+
+document.getElementById('btn-close-info').addEventListener('click', () => {
+  document.getElementById('info-card').classList.add('hidden');
+  refreshHudRects();
+  wakeRender();
+});
+
+document.getElementById('btn-toggle-controls').addEventListener('click', () => {
+  document.getElementById('cutaway-drawer').classList.toggle('collapsed');
+  refreshHudRects();
+  wakeRender();
+});
+
+// Individual cutaway toggles
+document.getElementById('chk-front').addEventListener('change', (e) => { setCutaway({ front: e.target.checked }); wakeRender(); });
+document.getElementById('chk-right').addEventListener('change', (e) => { setCutaway({ right: e.target.checked }); wakeRender(); });
+document.getElementById('chk-upper').addEventListener('change', (e) => { setCutaway({ upper: e.target.checked }); wakeRender(); });
+document.getElementById('chk-roof').addEventListener('change', (e) => { setCutaway({ roof: e.target.checked, upper: e.target.checked ? true : state.cutaway.upper }); wakeRender(); });
+
+// Master & per-category people visibility toggles
+document.getElementById('chk-people-all').addEventListener('change', (e) => {
+  const show = e.target.checked;
+  setPeopleVisibility({ upper: show, lower: show, helpers: show, shepherds: show });
+});
+document.getElementById('chk-people-upper').addEventListener('change', (e) => {
+  setPeopleVisibility({ upper: e.target.checked });
+});
+document.getElementById('chk-people-lower').addEventListener('change', (e) => {
+  setPeopleVisibility({ lower: e.target.checked });
+});
+document.getElementById('chk-people-helpers').addEventListener('change', (e) => {
+  setPeopleVisibility({ helpers: e.target.checked });
+});
+document.getElementById('chk-people-shepherds').addEventListener('change', (e) => {
+  setPeopleVisibility({ shepherds: e.target.checked });
+});
+
+// Cistern cover toggle (both via drawer checkbox and direct 3D click on the cistern)
+function toggleCisternCover(forceClosed) {
+  state.cisternClosed = typeof forceClosed === 'boolean' ? forceClosed : !state.cisternClosed;
+  const chk = document.getElementById('chk-cistern-cover');
+  if (chk) chk.checked = state.cisternClosed;
+  wakeRender(1600);
+}
+
+const chkCistern = document.getElementById('chk-cistern-cover');
+if (chkCistern) {
+  chkCistern.addEventListener('change', (e) => toggleCisternCover(e.target.checked));
+}
+
+const cisternRaycaster = new THREE.Raycaster();
+const cisternPointer = new THREE.Vector2();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downPos = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downPos || !groups.cisternGroup) return;
+  const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+  downPos = null;
+  if (dist > 6) return; // ignore orbit/look drags
+  const rect = renderer.domElement.getBoundingClientRect();
+  cisternPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  cisternPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  cisternRaycaster.setFromCamera(cisternPointer, camera);
+  const hits = cisternRaycaster.intersectObject(groups.cisternGroup, true);
+  if (hits.length > 0) {
+    toggleCisternCover();
+  }
+});
+
+// Quick cutaway presets
+document.querySelectorAll('.cutaway-preset').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const p = btn.dataset.preset;
+    if (p === 'enclosed') setCutaway({ front: true, right: true, upper: true, roof: true });
+    if (p === 'frontCut') setCutaway({ front: false, right: true, upper: true, roof: true });
+    if (p === 'openUpper') setCutaway({ front: false, right: true, upper: true, roof: false });
+    if (p === 'groundPlan') setCutaway({ front: true, right: true, upper: false, roof: false });
+    wakeRender();
+  });
+});
+
+// Walk floor buttons
+document.querySelectorAll('.walk-floor-btn').forEach((btn) => {
+  btn.addEventListener('click', () => { teleportWalkFloor(btn.dataset.floor); wakeRender(); });
+});
+
+// On-screen walk pad for mouse/touch users
+function bindWalkPad(id, fwd, right) {
+  const el = document.getElementById(id);
+  const start = (e) => {
+    e.preventDefault();
+    walk.padDir.forward = fwd;
+    walk.padDir.right = right;
+    wakeRender();
+  };
+  const end = () => {
+    walk.padDir.forward = 0;
+    walk.padDir.right = 0;
+  };
+  el.addEventListener('pointerdown', start);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointerleave', end);
+  el.addEventListener('pointercancel', end);
+}
+bindWalkPad('pad-fwd', 1, 0);
+bindWalkPad('pad-back', -1, 0);
+bindWalkPad('pad-left', 0, -1);
+bindWalkPad('pad-right', 0, 1);
+
+// Initial UI sync
+applyCutawayVisibility();
+syncModeUI();
+renderInfoCard(TOUR_STOPS[0]);
+refreshHudRects();
+
+// =========================================================================
+// ADAPTIVE MAIN-THREAD-FRIENDLY ANIMATION LOOP
+// Guarantees instant UI click responsiveness on both hardware GPUs and
+// software WebGL renderers.
+// =========================================================================
+const clock = new THREE.Clock();
+let avgRenderMs = isSoftwareRenderer ? 45 : 8;
+let activeUntil = performance.now() + 1800;
+let loopTimer = null;
+let rafId = null;
+
+function wakeRender(ms = 1400) {
+  activeUntil = Math.max(activeUntil, performance.now() + ms);
+  if (loopTimer !== null) {
+    clearTimeout(loopTimer);
+    loopTimer = null;
+    scheduleNextFrame(true);
+  }
+}
+
+orbit.addEventListener('change', () => wakeRender(900));
+window.addEventListener('pointerdown', () => wakeRender(1200), { passive: true });
+window.addEventListener('pointermove', (e) => { if (e.buttons) wakeRender(800); }, { passive: true });
+window.addEventListener('wheel', () => wakeRender(1000), { passive: true });
+window.addEventListener('keydown', () => wakeRender(1000), { passive: true });
+window.addEventListener('click', () => wakeRender(1200), { passive: true });
+
+function scheduleNextFrame(immediate = false) {
+  if (rafId !== null || loopTimer !== null) return;
+  const now = performance.now();
+  const isActive =
+    immediate ||
+    now < activeUntil ||
+    camTween !== null ||
+    walk.isDragging ||
+    walk.keys.size > 0 ||
+    walk.padDir.forward !== 0 ||
+    walk.padDir.right !== 0 ||
+    Math.abs((state.isNight ? 1 : 0) - state.nightBlend) > 0.01 ||
+    Math.abs((state.cisternClosed ? 0 : 1) - state.cisternOpenBlend) > 0.005;
+
+  const isConstrained = isSoftwareRenderer || avgRenderMs > 22;
+
+  if (!isConstrained) {
+    rafId = requestAnimationFrame(tick);
+  } else {
+    // Yield to browser UI/click queue between frames on software/slow GPUs
+    const gapMs = immediate ? 0 : isActive ? Math.min(48, Math.max(18, avgRenderMs * 0.6)) : 180;
+    loopTimer = setTimeout(() => {
+      loopTimer = null;
+      rafId = requestAnimationFrame(tick);
+    }, gapMs);
+  }
+}
+
+function tick() {
+  rafId = null;
+  const t0 = performance.now();
+  const dt = Math.min(clock.getDelta(), 0.08);
+  const elapsed = clock.getElapsedTime();
+
+  // 1. Smooth Day <-> Night Atmosphere Transition
+  const targetNight = state.isNight ? 1 : 0;
+  state.nightBlend += (targetNight - state.nightBlend) * Math.min(1, dt * 4.5);
+  if (Math.abs(targetNight - state.nightBlend) < 0.002) state.nightBlend = targetNight;
+  const nb = state.nightBlend;
+
+  currentBg.copy(DAY_BG).lerp(NIGHT_BG, nb);
+  scene.background = currentBg;
+  scene.fog.color.copy(currentBg);
+  scene.fog.density = 0.011 + nb * 0.008;
+
+  sunLight.color.setHex(0xfff0d4).lerp(new THREE.Color('#7ca0d6'), nb);
+  sunLight.intensity = 2.25 * (1 - nb) + 0.42 * nb;
+
+  hemiLight.color.setHex(0xfff5e4).lerp(new THREE.Color('#25365e'), nb);
+  hemiLight.groundColor.setHex(0x8f7454).lerp(new THREE.Color('#1c1614'), nb);
+  hemiLight.intensity = 0.85 * (1 - nb) + 0.28 * nb;
+
+  bounceLight.intensity = 0.48 * (1 - nb) + 0.08 * nb;
+
+  starfield.mat.opacity = Math.max(0, (nb - 0.25) / 0.75) * 0.92;
+  starfield.brightStar.material.opacity = Math.max(0, (nb - 0.35) / 0.65);
+
+  // 2. Flickering Herodian Oil Lamps
+  const lampBoost = 0.38 + nb * 1.18;
+  for (const lamp of lamps) {
+    const flicker =
+      Math.sin(elapsed * 7.2 + lamp.phase) * 0.07 +
+      Math.sin(elapsed * 13.8 + lamp.phase * 1.9) * 0.04;
+    lamp.light.intensity = lamp.baseIntensity * lampBoost * (1 + flicker);
+    lamp.flame.scale.set(
+      1 + flicker * 0.5,
+      1 + flicker * 1.2,
+      1 + flicker * 0.5,
+    );
+  }
+
+  // 3. Gentle Animal Breathing & Curious Head Turns
+  for (const a of animals) {
+    const breath = Math.sin(elapsed * 1.8 + a.phase) * 0.009;
+    a.body.position.y = a.baseBodyY + breath;
+    a.headPivot.rotation.y = a.baseHeadRotY + Math.sin(elapsed * 0.55 + a.phase * 1.7) * 0.14;
+    a.headPivot.rotation.x = a.baseHeadRotX + Math.sin(elapsed * 0.8 + a.phase) * 0.05;
+  }
+
+  // 3b. Gentle Human Idle Breathing & Subtle Conversational Head Motion
+  for (const p of people) {
+    if (p.pose === 'lying') {
+      p.animTarget.scale.y = 0.84 + Math.sin(elapsed * 1.15 + p.phase) * 0.025;
+    } else {
+      p.animTarget.position.y = p.baseY + Math.sin(elapsed * 1.35 + p.phase) * 0.005;
+      p.headGroup.rotation.y = p.baseHeadYaw + Math.sin(elapsed * 0.48 + p.phase * 1.4) * 0.08;
+    }
+  }
+
+  // 3c. Smooth Cistern Cover Slide-Open / Close Animation
+  if (groups.cisternCover) {
+    const targetOpen = state.cisternClosed ? 0 : 1;
+    const prevBlend = state.cisternOpenBlend;
+    if (Math.abs(targetOpen - prevBlend) > 0.001) {
+      state.cisternOpenBlend += (targetOpen - prevBlend) * Math.min(1, dt * 6.5);
+      if (Math.abs(targetOpen - state.cisternOpenBlend) < 0.002) {
+        state.cisternOpenBlend = targetOpen;
+        renderer.shadowMap.needsUpdate = true;
+      }
+      const b = state.cisternOpenBlend;
+      const lift = Math.sin(b * Math.PI) * 0.14;
+      groups.cisternCover.position.set(
+        -0.42 * b,
+        0.222 * (1 - b) + 0.01 * b + lift,
+        0.76 * b,
+      );
+      groups.cisternCover.rotation.y = 0.15 + 0.52 * b;
+      groups.cisternCover.rotation.z = Math.sin(b * Math.PI) * 0.14;
+    }
+  }
+
+  // 4. Camera Tween (Orbit mode) or Walk-Through movement
+  if (camTween && state.mode === 'orbit') {
+    camTween.t += dt / camTween.duration;
+    const ease = 1 - Math.pow(1 - Math.min(1, camTween.t), 3);
+    camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
+    orbit.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
+    if (camTween.t >= 1) camTween = null;
+  }
+
+  if (state.mode === 'orbit') {
+    orbit.update();
+  } else {
+    updateWalkMovement(dt);
+  }
+
+  updateProjectedPins();
+  renderer.render(scene, camera);
+
+  const renderMs = performance.now() - t0;
+  avgRenderMs = avgRenderMs * 0.8 + renderMs * 0.2;
+
+  scheduleNextFrame(false);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  refreshHudRects();
+  wakeRender();
+});
+
+// Expose debug/inspection hook cleanly on window for Stage 2 & verification
+window.__BETHLEHEM_APP__ = {
+  state,
+  groups,
+  HOUSE_DIMS,
+  selectTourStop,
+  setCutaway,
+  setPeopleVisibility,
+  setCameraMode,
+  teleportWalkFloor,
+  toggleDayNight,
+  toggleCisternCover,
+  wakeRender,
+};
+
+scheduleNextFrame(true);
