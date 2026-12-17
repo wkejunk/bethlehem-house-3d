@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Bethlehem Four-Room Pillared House — Interactive 3D Reconstruction (Luke 2)</title>
   <meta name="description" content="Interactive 3D architectural reconstruction of a first-century Bethlehem four-room pillared house based on Luke 2 and Dr. Michael LeFebvre's biblical archaeology research." />
   <link rel="stylesheet" href="./styles.css" />
@@ -12,7 +12,7 @@
   <div id="pin-layer" aria-hidden="false"></div>
 
   <!-- Top Header Bar -->
-  <header class="hud-header">
+  <header id="hud-header" class="hud-header">
     <div class="brand">
       <div class="brand-title-row">
         <h1>Bethlehem Pillared House</h1>
@@ -28,14 +28,15 @@
       </div>
       <button id="btn-day-night" class="pill-btn" type="button" title="Toggle Daylight / Bethlehem Night (N)">Daylight</button>
       <button id="btn-labels" class="pill-btn active" type="button">Labels On</button>
+      <button id="btn-info-toggle" class="pill-btn active" type="button" title="Show or hide commentary card">Info</button>
     </div>
   </header>
 
   <!-- Right Cutaway & People Controls Panel -->
   <aside id="cutaway-drawer" class="cutaway-drawer" aria-label="Architectural cutaway and people controls">
-    <div class="drawer-head">
+    <div id="drawer-head" class="drawer-head" role="button" tabindex="0" aria-expanded="true">
       <span class="drawer-title">Views &amp; People</span>
-      <button id="btn-toggle-controls" class="icon-toggle" type="button" title="Collapse or expand panel">▾</button>
+      <button id="btn-toggle-controls" class="icon-toggle" type="button" title="Collapse or expand panel" aria-label="Collapse or expand Views & People">▾</button>
     </div>
     <div class="drawer-body">
       <div class="preset-grid">

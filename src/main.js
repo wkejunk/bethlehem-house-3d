@@ -447,15 +447,25 @@ for (const stop of TOUR_STOPS) {
 
 let cachedInfoRect = null;
 let cachedDrawerRect = null;
+let cachedHeaderRect = null;
+let cachedTourRect = null;
+
+function isCompactViewport() {
+  return window.innerWidth <= 760 || window.innerHeight <= 540;
+}
 
 function refreshHudRects() {
   const infoEl = document.getElementById('info-card');
   const drawerEl = document.getElementById('cutaway-drawer');
+  const headerEl = document.getElementById('hud-header');
+  const tourEl = document.getElementById('tour-strip');
   cachedInfoRect = infoEl && !infoEl.classList.contains('hidden') ? infoEl.getBoundingClientRect() : null;
   cachedDrawerRect = drawerEl ? drawerEl.getBoundingClientRect() : null;
+  cachedHeaderRect = headerEl ? headerEl.getBoundingClientRect() : null;
+  cachedTourRect = tourEl ? tourEl.getBoundingClientRect() : null;
 }
 
-const overlapsRect = (x, y, rect, padX = 54, padY = 18) =>
+const overlapsRect = (x, y, rect, padX = 48, padY = 16) =>
   rect &&
   x >= rect.left - padX &&
   x <= rect.right + padX &&
@@ -486,10 +496,12 @@ function updateProjectedPins() {
       visible &&
       proj.z <= 1 &&
       proj.z >= -1 &&
-      sx >= 56 &&
-      sx <= w - 56 &&
-      sy >= 74 &&
-      sy <= h - 72 &&
+      sx >= 48 &&
+      sx <= w - 48 &&
+      sy >= 44 &&
+      sy <= h - 52 &&
+      !overlapsRect(sx, sy, cachedHeaderRect, 12, 16) &&
+      !overlapsRect(sx, sy, cachedTourRect, 12, 16) &&
       !overlapsRect(sx, sy, cachedInfoRect) &&
       !overlapsRect(sx, sy, cachedDrawerRect);
 
@@ -522,14 +534,26 @@ function updateProjectedPins() {
   }
 }
 
-function renderInfoCard(stop) {
+function setInfoVisible(visible) {
   const card = document.getElementById('info-card');
+  const btn = document.getElementById('btn-info-toggle');
+  if (card) card.classList.toggle('hidden', !visible);
+  if (btn) btn.classList.toggle('active', visible);
+  if (visible && window.innerWidth <= 760) {
+    // On narrow portrait phones, tuck the drawer so Info & Drawer never overlap
+    const drawer = document.getElementById('cutaway-drawer');
+    if (drawer) drawer.classList.add('collapsed');
+    const dh = document.getElementById('drawer-head');
+    if (dh) dh.setAttribute('aria-expanded', 'false');
+  }
+  requestAnimationFrame(refreshHudRects);
+}
+
+function renderInfoCard(stop, showCard = true) {
   if (!stop) {
-    card.classList.add('hidden');
-    requestAnimationFrame(refreshHudRects);
+    setInfoVisible(false);
     return;
   }
-  card.classList.remove('hidden');
   document.getElementById('info-badge').textContent = `Stop ${stop.num} of ${TOUR_STOPS.length} · ${stop.subtitle}`;
   document.getElementById('info-title').textContent = stop.title;
   document.getElementById('info-scripture').textContent = stop.scripture;
@@ -538,7 +562,7 @@ function renderInfoCard(stop) {
   document.querySelectorAll('.tour-chip').forEach((chip) => {
     chip.classList.toggle('active', chip.dataset.stopId === stop.id);
   });
-  requestAnimationFrame(refreshHudRects);
+  setInfoVisible(showCard);
 }
 
 function selectTourStop(stopId) {
@@ -547,7 +571,7 @@ function selectTourStop(stopId) {
   state.activeStopId = stop.id;
   setCutaway(stop.cutaway);
   transitionToOrbitView(stop.cameraPos, stop.targetPos, 0.9);
-  renderInfoCard(stop);
+  renderInfoCard(stop, true);
 }
 
 // =========================================================================
@@ -638,16 +662,46 @@ document.getElementById('btn-labels').addEventListener('click', () => {
 });
 
 document.getElementById('btn-close-info').addEventListener('click', () => {
-  document.getElementById('info-card').classList.add('hidden');
-  refreshHudRects();
+  setInfoVisible(false);
   wakeRender();
 });
 
-document.getElementById('btn-toggle-controls').addEventListener('click', () => {
-  document.getElementById('cutaway-drawer').classList.toggle('collapsed');
-  refreshHudRects();
+const btnInfoToggle = document.getElementById('btn-info-toggle');
+if (btnInfoToggle) {
+  btnInfoToggle.addEventListener('click', () => {
+    const card = document.getElementById('info-card');
+    const isHidden = card.classList.contains('hidden');
+    setInfoVisible(isHidden);
+    wakeRender();
+  });
+}
+
+function toggleDrawerCollapsed(forceCollapsed) {
+  const drawer = document.getElementById('cutaway-drawer');
+  const head = document.getElementById('drawer-head');
+  if (!drawer) return;
+  const nextCollapsed =
+    typeof forceCollapsed === 'boolean' ? forceCollapsed : !drawer.classList.contains('collapsed');
+  drawer.classList.toggle('collapsed', nextCollapsed);
+  if (head) head.setAttribute('aria-expanded', String(!nextCollapsed));
+  // On portrait phones, hide Info card while Views & People drawer is open so they never overlap
+  if (!nextCollapsed && window.innerWidth <= 760) {
+    setInfoVisible(false);
+  }
+  requestAnimationFrame(refreshHudRects);
   wakeRender();
-});
+}
+
+const drawerHead = document.getElementById('drawer-head');
+if (drawerHead) {
+  drawerHead.addEventListener('click', () => toggleDrawerCollapsed());
+  drawerHead.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleDrawerCollapsed();
+    }
+  });
+}
 
 // Individual cutaway toggles
 document.getElementById('chk-front').addEventListener('change', (e) => { setCutaway({ front: e.target.checked }); wakeRender(); });
@@ -938,12 +992,6 @@ bindWalkPad('pad-back', -1, 0);
 bindWalkPad('pad-left', 0, -1);
 bindWalkPad('pad-right', 0, 1);
 
-// Initial UI sync
-applyCutawayVisibility();
-syncModeUI();
-renderInfoCard(TOUR_STOPS[0]);
-refreshHudRects();
-
 // =========================================================================
 // ADAPTIVE MAIN-THREAD-FRIENDLY ANIMATION LOOP
 // Guarantees instant UI click responsiveness on both hardware GPUs and
@@ -963,6 +1011,27 @@ function wakeRender(ms = 1400) {
     scheduleNextFrame(true);
   }
 }
+
+function updateCameraProjection() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const aspect = w / Math.max(1, h);
+  // Widen vertical FOV gently on narrow portrait phone screens so the full house fits cleanly
+  camera.fov = aspect < 0.85 ? Math.min(68, 46 / Math.pow(aspect, 0.42)) : 46;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+
+// Initial UI & responsive viewport sync
+updateCameraProjection();
+applyCutawayVisibility();
+syncModeUI();
+if (isCompactViewport()) {
+  toggleDrawerCollapsed(true);
+}
+renderInfoCard(TOUR_STOPS[0], true);
+refreshHudRects();
 
 orbit.addEventListener('change', () => wakeRender(900));
 window.addEventListener('pointerdown', () => wakeRender(1200), { passive: true });
@@ -1213,13 +1282,21 @@ function tick() {
   scheduleNextFrame(false);
 }
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+function handleViewportResize() {
+  updateCameraProjection();
+  if (isCompactViewport()) {
+    const drawer = document.getElementById('cutaway-drawer');
+    const info = document.getElementById('info-card');
+    if (drawer && !drawer.classList.contains('collapsed') && info && !info.classList.contains('hidden') && window.innerWidth <= 760) {
+      setInfoVisible(false);
+    }
+  }
   refreshHudRects();
   wakeRender();
-});
+}
+
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 120));
 
 // Expose debug/inspection hook cleanly on window for verification
 window.__BETHLEHEM_APP__ = {

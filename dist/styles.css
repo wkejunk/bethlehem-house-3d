@@ -20,6 +20,7 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #1a1510;
   color: var(--text);
@@ -238,6 +239,7 @@ body.mode-walk #viewport {
   justify-content: space-between;
   padding: 10px 13px;
   border-bottom: 1px solid var(--border);
+  cursor: pointer;
 }
 
 .drawer-title {
@@ -589,23 +591,290 @@ body.mode-walk #viewport {
   color: #1c140c;
 }
 
-@media (max-width: 720px) {
-  .brand-sub {
+@media (max-width: 760px) {
+  .hud-header {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .brand {
+    padding: 6px 11px;
+    border-radius: 10px;
+  }
+
+  .brand h1 {
+    font-size: 14.5px;
+    white-space: nowrap;
+  }
+
+  .brand-sub,
+  .stage-tag {
     display: none;
   }
-  .cutaway-drawer {
-    top: auto;
-    bottom: 66px;
-    right: 12px;
-    width: 215px;
+
+  .header-actions {
+    width: 100%;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .info-card {
+
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .segmented {
+    flex: 0 0 auto;
+    padding: 2px;
+  }
+
+  .seg-btn {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    white-space: nowrap;
+  }
+
+  .pill-btn {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  /* Views & People drawer sits neatly at top-right below the compact header */
+  .cutaway-drawer {
+    top: calc(max(8px, env(safe-area-inset-top)) + 78px);
     bottom: auto;
-    top: 112px;
-    left: 12px;
-    width: calc(100vw - 24px);
-    max-height: 170px;
+    right: max(10px, env(safe-area-inset-right));
+    width: min(238px, calc(100vw - 20px));
+    max-height: calc(100dvh - 154px);
+    display: flex;
+    flex-direction: column;
+    z-index: 24;
+  }
+
+  .cutaway-drawer.collapsed {
+    width: auto;
+  }
+
+  .cutaway-drawer .drawer-head {
+    padding: 8px 11px;
+    gap: 8px;
+  }
+
+  .cutaway-drawer .drawer-body {
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 9px 11px 11px;
+  }
+
+  /* Info card sits cleanly above the bottom tour strip, never touching header */
+  .info-card {
+    top: auto;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    width: auto;
+    max-height: 29dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px 11px;
+    z-index: 21;
+  }
+
+  .info-card h2 {
+    font-size: 14.5px;
+    margin-bottom: 5px;
+  }
+
+  .info-card blockquote,
+  .info-card p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .walk-hud {
+    top: calc(max(8px, env(safe-area-inset-top)) + 122px);
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    transform: none;
+    max-width: none;
+    padding: 7px 10px;
+  }
+
+  .walk-hint {
+    display: none;
+  }
+
+  .tour-strip {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 5px;
+    gap: 5px;
+  }
+
+  .tour-chip {
+    font-size: 11.5px;
+    padding: 5px 10px 5px 6px;
+  }
+
+  .interact-toast {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px);
+    font-size: 11.5px;
+    padding: 6px 12px;
+  }
+}
+
+/* Phone Landscape (e.g. iPhone 12 Pro Max landscape: ~844-926px wide x ~345-428px tall) */
+@media (max-height: 540px) {
+  .hud-header {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .brand {
+    padding: 5px 10px;
+    border-radius: 10px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .brand h1 {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub,
+  .stage-tag {
+    display: none;
+  }
+
+  .header-actions {
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+
+  .segmented {
+    padding: 2px;
+  }
+
+  .seg-btn {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+
+  .pill-btn {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+
+  .cutaway-drawer {
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    bottom: auto;
+    right: max(10px, env(safe-area-inset-right));
+    width: 224px;
+    max-height: calc(100dvh - 104px);
+    display: flex;
+    flex-direction: column;
+    z-index: 24;
+  }
+
+  .cutaway-drawer.collapsed {
+    width: auto;
+  }
+
+  .cutaway-drawer .drawer-head {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+
+  .cutaway-drawer .drawer-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px 10px;
+  }
+
+  .info-card {
+    top: auto;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px);
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+    width: min(320px, 46vw);
+    max-height: calc(100dvh - 106px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 11px 9px;
+    z-index: 21;
+  }
+
+  .info-card h2 {
+    font-size: 13.5px;
+    margin-bottom: 4px;
+  }
+
+  .info-card blockquote {
+    font-size: 11px;
+    line-height: 1.32;
+    margin-bottom: 5px;
+  }
+
+  .info-card p {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .walk-hud {
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    left: max(10px, env(safe-area-inset-left));
+    transform: none;
+    max-width: calc(100vw - 175px);
+    padding: 5px 9px;
+    gap: 4px;
+  }
+
+  .walk-floor-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .walk-hint {
+    display: none;
+  }
+
+  .tour-strip {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 4px 5px;
+    gap: 5px;
+  }
+
+  .tour-chip {
+    font-size: 11px;
+    padding: 4px 9px 4px 5px;
+  }
+
+  .chip-n {
+    width: 17px;
+    height: 17px;
+    font-size: 10px;
+  }
+
+  .interact-toast {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px);
+    font-size: 11px;
+    padding: 5px 11px;
   }
 }
 
