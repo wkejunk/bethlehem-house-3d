@@ -579,6 +579,9 @@ function selectTourStop(stopId) {
 // =========================================================================
 function toggleDayNight() {
   state.isNight = !state.isNight;
+  for (const lamp of lamps) {
+    lamp.lit = true;
+  }
   const btn = document.getElementById('btn-day-night');
   btn.textContent = state.isNight ? 'Night · Oil Lamps' : 'Daylight';
   btn.classList.toggle('is-night', state.isNight);
@@ -772,20 +775,33 @@ const registerInteractable = (entry) => {
   if (entry.object) interactables.push(entry);
 };
 
-// 1. All 5 Herodian Clay Oil Lamps — click to transition Day <-> Night!
+// 1. All 5 Herodian Clay Oil Lamps — clicking in Daylight transitions to Night;
+//    clicking in darkness snuffs out / relights that individual lamp (only the Daylight button restores daylight)
 lamps.forEach((lamp, idx) => {
   registerInteractable({
     id: `lamp-${idx}`,
     object: lamp.group,
-    getLabel: () =>
-      `${lamp.label || 'Oil Lamp'} · ${state.isNight ? 'Switch to Daylight' : 'Switch to Night'}`,
+    getLabel: () => {
+      const name = lamp.label || 'Oil Lamp';
+      if (!state.isNight) return `${name} · Switch to Night`;
+      return lamp.lit ? `${name} · Snuff Out Flame` : `${name} · Relight Flame`;
+    },
     onClick: () => {
-      toggleDayNight();
-      state.interact.lampPulse = 1.0;
-      showInteractToast(
-        state.isNight ? 'Oil lamps lit · Bethlehem Night' : 'Daylight restored',
-      );
-      wakeRender(2200);
+      if (!state.isNight) {
+        toggleDayNight();
+        state.interact.lampPulse = 1.0;
+        showInteractToast('Oil lamps lit · Bethlehem Night');
+        wakeRender(2200);
+      } else {
+        lamp.lit = !lamp.lit;
+        if (lamp.lit) state.interact.lampPulse = 0.7;
+        showInteractToast(
+          lamp.lit
+            ? `${lamp.label || 'Oil Lamp'} relit`
+            : `${lamp.label || 'Oil Lamp'} snuffed out`,
+        );
+        wakeRender(1200);
+      }
     },
   });
 });
@@ -1119,13 +1135,21 @@ function tick() {
   starfield.mat.opacity = Math.max(0, (nb - 0.25) / 0.75) * 0.92;
   starfield.brightStar.material.opacity = Math.max(0, (nb - 0.35) / 0.65);
 
-  // 2. Flickering Herodian Oil Lamps (with gentle flare pulse when clicked)
+  // 2. Flickering Herodian Oil Lamps (with gentle flare pulse & individual snuff-out at night)
   if (state.interact.lampPulse > 0.001) {
     state.interact.lampPulse = Math.max(0, state.interact.lampPulse - dt * 2.4);
   }
   const pulse = state.interact.lampPulse;
   const lampBoost = 0.38 + nb * 1.18 + pulse * 0.55;
   for (const lamp of lamps) {
+    if (!lamp.lit) {
+      lamp.light.intensity = 0;
+      lamp.flame.visible = false;
+      if (lamp.core) lamp.core.visible = false;
+      continue;
+    }
+    lamp.flame.visible = true;
+    if (lamp.core) lamp.core.visible = true;
     const flicker =
       Math.sin(elapsed * 7.2 + lamp.phase) * 0.07 +
       Math.sin(elapsed * 13.8 + lamp.phase * 1.9) * 0.04;

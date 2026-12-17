@@ -141,6 +141,8 @@ function createOilLamp({ x, y, z, mats, intensity = 2.6, distance = 6.5, castSha
     label,
     light,
     flame,
+    core,
+    lit: true,
     baseIntensity: intensity,
     phase: Math.random() * Math.PI * 2,
   };
